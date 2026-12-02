@@ -351,7 +351,7 @@ class SplitDialog(QDialog):
 
         layout.addWidget(self.cut_card)
 
-        # ----------------- Mode 2: Custom Ranges -----------------
+        # -q---------------- Mode 2: Custom Ranges -----------------
         self.radio_ranges = QRadioButton("Custom page ranges:", self)
         self.mode_group.addButton(self.radio_ranges)
         layout.addWidget(self.radio_ranges)
