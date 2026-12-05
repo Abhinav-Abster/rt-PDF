@@ -20,6 +20,7 @@ class SmoothPdfViewer(QAbstractScrollArea):
     """
 
     pageChanged = Signal(int)
+    zoomChanged = Signal(float)
 
     MIN_ZOOM = 0.25
     MAX_ZOOM = 5.0
@@ -48,6 +49,7 @@ class SmoothPdfViewer(QAbstractScrollArea):
         self._drawing_page = None
         self._start_pt = None
         self.ann_toolbar = None
+        self.ann_toolbar_visible = False
         self.current_pdf_path = None
         self._current_page_idx = -1
 
@@ -115,6 +117,7 @@ class SmoothPdfViewer(QAbstractScrollArea):
         self.fit_mode = False
         self.zoom = z
         self._relayout()
+        self.zoomChanged.emit(self.zoom)
 
         vb.setValue(round(ry * self._total_h - ay))
         hb.setValue(round(rx * self._total_w - ax))
@@ -162,6 +165,15 @@ class SmoothPdfViewer(QAbstractScrollArea):
     def set_opacity(self, opacity: float):
         self.current_opacity = opacity
 
+    def show_annotation_toolbar(self, show: bool = True):
+        self.ann_toolbar_visible = bool(show)
+        self._position_annotation_toolbar()
+        if self.ann_toolbar_visible and self.ann_toolbar is not None:
+            self.ann_toolbar.raise_()
+
+    def toggle_annotation_toolbar(self):
+        self.show_annotation_toolbar(not self.ann_toolbar_visible)
+
     def undo(self):
         self.ann_manager.undo()
         self.viewport().update()
@@ -199,7 +211,10 @@ class SmoothPdfViewer(QAbstractScrollArea):
         avail = self.viewport().width() - 2 * self.GAP
         if maxw > 0 and avail > 0:
             self.zoom = max(self.MIN_ZOOM, min(avail / (maxw * self._dpi_scale()), self.MAX_ZOOM))
+        else:
+            self.zoom = max(self.MIN_ZOOM, min(self.zoom, self.MAX_ZOOM))
         self._relayout()
+        self.zoomChanged.emit(self.zoom)
 
     def _relayout(self):
         s = self.zoom * self._dpi_scale()
@@ -253,7 +268,7 @@ class SmoothPdfViewer(QAbstractScrollArea):
     # ---------- events ----------
     def paintEvent(self, event):
         p = QPainter(self.viewport())
-        p.fillRect(self.viewport().rect(), QColor("#3a3a3a"))
+        p.fillRect(self.viewport().rect(), QColor("#0f0f12"))
 
         vy = self.verticalScrollBar().value()
         vh, vw = self.viewport().height(), self.viewport().width()
@@ -308,12 +323,22 @@ class SmoothPdfViewer(QAbstractScrollArea):
             self._apply_fit()
         else:
             self._relayout()
-        if self.ann_toolbar is not None:
-            self.ann_toolbar.adjustSize()
+        self._position_annotation_toolbar()
+
+    def _position_annotation_toolbar(self):
+        """Dock the annotation panel on the right edge of the viewer (overlay)."""
+        if self.ann_toolbar is None:
+            return
+        if self.ann_toolbar_visible:
+            self.ann_toolbar.show()
             self.ann_toolbar.move(
-                max(10, (self.width() - self.ann_toolbar.width()) // 2),
-                20
+                self.width() - self.ann_toolbar.width(),
+                0,
             )
+            self.ann_toolbar.setFixedHeight(self.height())
+            self.ann_toolbar.raise_()
+        else:
+            self.ann_toolbar.hide()
 
     def mousePressEvent(self, event):
         if self.current_tool == ToolType.HAND:

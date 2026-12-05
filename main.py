@@ -4,21 +4,25 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence, QPalette, QColor
 from PySide6.QtWidgets import (
-    QApplication,
-    QMainWindow,
-    QFileDialog,
-    QMessageBox,
-    QStackedWidget,
-    QSplitter,
-    QWidget,
-    QVBoxLayout,
+    QApplication, QMainWindow, QFileDialog, QMessageBox,
+    QStackedWidget, QSplitter, QWidget, QVBoxLayout, QHBoxLayout,
+    QLabel, QPushButton,
 )
 
 from homepage import HomePage
 from smooth_pdf import SmoothPdfViewer
 from annotation import AnnotationToolbar, ToolType
 from sidebar import ThumbnailSidebar
-from bottom_bar import BottomBar  # rename if your BottomBar file has another module name
+from bottom_bar import BottomBar
+
+
+BG = "#0f0f12"
+SURFACE = "#18181b"
+ACCENT = "#3b82f6"
+ACCENT_HOVER = "#2563eb"
+TEXT_PRIMARY = "#e5e5ea"
+TEXT_SECONDARY = "#94a3b8"
+BORDER = "#2a2a2f"
 
 
 class PDFReader(QMainWindow):
@@ -26,117 +30,186 @@ class PDFReader(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("rt-PDF")
-        self.resize(1000, 700)
+        self.resize(1100, 720)
         self.setAcceptDrops(True)
 
-        # Apply global dark theme stylesheet
-        self.setStyleSheet("""
-            QMainWindow {
-                background-color: #121214;
-                color: #e5e5ea;
-            }
-            QToolBar {
-                background-color: #18181b;
-                border-bottom: 1px solid #27272a;
-                spacing: 4px;
-                padding: 4px 8px;
-            }
-            QToolBar::separator {
+        self.setStyleSheet(f"""
+            QMainWindow {{
+                background-color: {BG};
+                color: {TEXT_PRIMARY};
+            }}
+            QToolBar {{
+                background-color: {SURFACE};
+                border-bottom: 1px solid {BORDER};
+                spacing: 6px;
+                padding: 6px 10px;
+            }}
+            QToolBar::separator {{
                 width: 1px;
-                background-color: #333338;
+                background-color: {BORDER};
                 margin: 4px 6px;
-            }
-            QToolButton {
+            }}
+            QToolButton {{
                 background-color: transparent;
-                color: #e5e5ea;
-                font-size: 13px;
-                font-weight: 500;
-                padding: 5px 12px;
-                border-radius: 6px;
+                color: {TEXT_SECONDARY};
+                font-size: 12.5px;
+                font-weight: 600;
+                padding: 6px 12px;
+                border-radius: 8px;
                 border: 1px solid transparent;
-            }
-            QToolButton:hover {
-                background-color: #27272a;
+            }}
+            QToolButton:hover {{
+                background-color: #242429;
+                color: {TEXT_PRIMARY};
+                border: 1px solid {BORDER};
+            }}
+            QToolButton:checked {{
+                background-color: {ACCENT};
                 color: #ffffff;
-                border: 1px solid #3f3f46;
-            }
-            QToolButton:pressed {
-                background-color: #1f2937;
-            }
-            QToolButton:checked {
-                background-color: #2563eb;
-                color: #ffffff;
-                border: 1px solid #3b82f6;
-            }
-            QStackedWidget {
-                background-color: #121214;
-            }
-            QMessageBox {
-                background-color: #18181b;
-            }
-            QMessageBox QLabel {
-                color: #e5e5ea;
+                border: 1px solid {ACCENT};
+            }}
+            QStackedWidget {{
+                background-color: {BG};
+            }}
+            QMessageBox {{
+                background-color: {SURFACE};
+            }}
+            QMessageBox QLabel {{
+                color: {TEXT_PRIMARY};
                 font-size: 13px;
-            }
-            QMessageBox QPushButton {
-                background-color: #27272a;
+            }}
+            QMessageBox QPushButton {{
+                background-color: {ACCENT};
                 color: #ffffff;
-                font-size: 13px;
+                font-size: 12px;
+                font-weight: 600;
                 padding: 6px 18px;
                 border-radius: 6px;
-                border: 1px solid #3f3f46;
-            }
-            QMessageBox QPushButton:hover {
-                background-color: #2563eb;
-                border-color: #3b82f6;
-            }
-            QDialog {
-                background-color: #18181b;
-                color: #e5e5ea;
-            }
+                border: none;
+            }}
+            QMessageBox QPushButton:hover {{
+                background-color: {ACCENT_HOVER};
+            }}
+            QDialog {{
+                background-color: {SURFACE};
+                color: {TEXT_PRIMARY};
+            }}
         """)
 
-        # Home page, sidebar, PDF viewer, and bottom bar
         self.home = HomePage(self)
         self.viewer = SmoothPdfViewer(self)
         self.sidebar = ThumbnailSidebar(self)
         self.bottom_bar = BottomBar(self)
 
-        # Splitter to hold retractable sidebar and viewer
         self.viewer_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.viewer_splitter.addWidget(self.sidebar)
         self.viewer_splitter.addWidget(self.viewer)
         self.viewer_splitter.setCollapsible(0, True)
         self.viewer_splitter.setCollapsible(1, False)
-        self.viewer_splitter.setSizes([190, 810])
-        self.viewer_splitter.setStyleSheet("""
-            QSplitter::handle {
-                background-color: #2b2b2e;
-                width: 2px;
-            }
-            QSplitter::handle:hover {
-                background-color: #3b82f6;
-            }
+        self.viewer_splitter.setSizes([160, 940])
+        self.viewer_splitter.setStyleSheet(f"""
+            QSplitter::handle {{
+                background-color: {BORDER};
+                width: 1px;
+            }}
+            QSplitter::handle:hover {{
+                background-color: {ACCENT};
+            }}
         """)
 
-        # Viewer page = splitter on top, bottom bar underneath
+        # ---------- Top App Bar (viewer only) ----------
+        self.header = QWidget()
+        self.header.setObjectName("Header")
+        self.header.setFixedHeight(56)
+        self.header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.header.setStyleSheet(f"""
+            QWidget#Header {{
+                background-color: {SURFACE};
+                border-bottom: 1px solid {BORDER};
+            }}
+            QLabel#HeaderTitle {{
+                color: {TEXT_PRIMARY};
+                font-size: 15px;
+                font-weight: 700;
+                background: transparent;
+            }}
+            QPushButton#HeaderBtn {{
+                background-color: transparent;
+                color: {TEXT_SECONDARY};
+                font-size: 13px;
+                font-weight: 600;
+                padding: 6px 14px;
+                border-radius: 8px;
+                border: 1px solid transparent;
+            }}
+            QPushButton#HeaderBtn:hover {{
+                background-color: #242429;
+                color: {TEXT_PRIMARY};
+                border: 1px solid {BORDER};
+            }}
+            QPushButton#HeaderBtn:checked {{
+                background-color: {ACCENT};
+                color: #ffffff;
+                border: 1px solid {ACCENT};
+            }}
+        """)
+
+        h_layout = QHBoxLayout(self.header)
+        h_layout.setContentsMargins(16, 0, 16, 0)
+        h_layout.setSpacing(8)
+
+        self.btn_back_home = QPushButton("← Home", self)
+        self.btn_back_home.setObjectName("HeaderBtn")
+        self.btn_back_home.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_back_home.setToolTip("Back to Home (Esc)")
+        self.btn_back_home.clicked.connect(self.show_home)
+        h_layout.addWidget(self.btn_back_home)
+
+        self.doc_title = QLabel("Untitled", self)
+        self.doc_title.setObjectName("HeaderTitle")
+        self.doc_title.setAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+        h_layout.addWidget(self.doc_title)
+
+        h_layout.addStretch()
+
+        self.btn_header_annotate = QPushButton("Annotate", self)
+        self.btn_header_annotate.setObjectName("HeaderBtn")
+        self.btn_header_annotate.setCheckable(True)
+        self.btn_header_annotate.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_header_annotate.setToolTip("Annotation tools (A)")
+        self.btn_header_annotate.clicked.connect(
+            lambda checked: self.viewer.show_annotation_toolbar(checked)
+        )
+        h_layout.addWidget(self.btn_header_annotate)
+
+        self.btn_header_save = QPushButton("Save", self)
+        self.btn_header_save.setObjectName("HeaderBtn")
+        self.btn_header_save.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_header_save.setToolTip("Save annotations (Ctrl+S)")
+        self.btn_header_save.clicked.connect(self.save_pdf)
+        h_layout.addWidget(self.btn_header_save)
+
+        self.header.hide()
+
         self.viewer_page = QWidget()
         viewer_layout = QVBoxLayout(self.viewer_page)
         viewer_layout.setContentsMargins(0, 0, 0, 0)
         viewer_layout.setSpacing(0)
+        viewer_layout.addWidget(self.header, 0)
         viewer_layout.addWidget(self.viewer_splitter, 1)
         viewer_layout.addWidget(self.bottom_bar, 0)
 
         self.pages = QStackedWidget()
         self.pages.addWidget(self.home)
         self.pages.addWidget(self.viewer_page)
-
         self.setCentralWidget(self.pages)
         self.pages.setCurrentWidget(self.home)
 
         self.current_pdf_path = None
 
-        # Floating annotation toolbar positioned over viewer
+        # Annotation toolbar on right edge of viewer
         self.ann_toolbar = AnnotationToolbar(self.viewer)
         self.viewer.ann_toolbar = self.ann_toolbar
         self.ann_toolbar.toolChanged.connect(self.viewer.set_tool)
@@ -147,18 +220,19 @@ class PDFReader(QMainWindow):
         self.ann_toolbar.redoRequested.connect(self.viewer.redo)
         self.ann_toolbar.hide()
 
-        # Connect sidebar, viewer, and bottom bar signals
         self.sidebar.pageSelected.connect(self.viewer.scroll_to_page)
         self.viewer.pageChanged.connect(self.sidebar.set_current_page)
         self.viewer.pageChanged.connect(self.bottom_bar.set_page)
         self.bottom_bar.prevPageRequested.connect(self.viewer.prev_page)
         self.bottom_bar.nextPageRequested.connect(self.viewer.next_page)
+        self.viewer.zoomChanged.connect(self.bottom_bar.set_zoom)
+        self.bottom_bar.jumpPageRequested.connect(
+            lambda page: self.viewer.scroll_to_page(page - 1)
+        )
 
-        # Connect homepage signals
         self.home.openRequested.connect(self.open_pdf)
         self.home.pdfSelected.connect(self.open_recent_pdf)
 
-        # File toolbar
         file_toolbar = self.addToolBar("File")
 
         self.sidebar_action = QAction("Sidebar", self)
@@ -187,16 +261,22 @@ class PDFReader(QMainWindow):
         home_action.triggered.connect(self.show_home)
         file_toolbar.addAction(home_action)
 
-        # Smooth scrolling toolbar
-        smooth_toolbar = self.addToolBar("Smooth")
+        annotate_action = QAction("Annotate", self)
+        annotate_action.setCheckable(True)
+        annotate_action.setChecked(False)
+        annotate_action.setShortcut(QKeySequence("A"))
+        annotate_action.toggled.connect(self.viewer.toggle_annotation_toolbar)
+        annotate_action.toggled.connect(self.btn_header_annotate.setChecked)
+        file_toolbar.addAction(annotate_action)
+        self.annotate_action = annotate_action
 
-        smooth_action = QAction("Smooth", self)
+        smooth_toolbar = self.addToolBar("View")
+
+        smooth_action = QAction("Smooth Scroll", self)
         smooth_action.setCheckable(True)
         smooth_action.setChecked(True)
         smooth_action.toggled.connect(
-            lambda checked: setattr(
-                self.viewer, "smooth_scroll", checked
-            )
+            lambda checked: setattr(self.viewer, "smooth_scroll", checked)
         )
         smooth_toolbar.addAction(smooth_action)
 
@@ -216,7 +296,6 @@ class PDFReader(QMainWindow):
         fit_width_action.triggered.connect(self.fit_to_width)
         self.addAction(fit_width_action)
 
-        # Undo / Redo shortcuts
         undo_action = QAction("Undo", self)
         undo_action.setShortcut(QKeySequence.StandardKey.Undo)
         undo_action.triggered.connect(self.viewer.undo)
@@ -227,25 +306,20 @@ class PDFReader(QMainWindow):
         redo_action.triggered.connect(self.viewer.redo)
         self.addAction(redo_action)
 
-        # Zoom toolbar controls
         smooth_toolbar.addSeparator()
-
         zoom_out_button = QAction("-", self)
         zoom_out_button.triggered.connect(self.zoomout)
         smooth_toolbar.addAction(zoom_out_button)
-
         zoom_in_button = QAction("+", self)
         zoom_in_button.triggered.connect(self.zoomin)
         smooth_toolbar.addAction(zoom_in_button)
-
-        fit_button = QAction("Fit to Width", self)
+        fit_button = QAction("Fit Width", self)
         fit_button.triggered.connect(self.fit_to_width)
         smooth_toolbar.addAction(fit_button)
 
     def toggle_sidebar(self, checked):
         self.sidebar.setVisible(checked)
 
-    # Zoom controls
     def zoomin(self):
         if self.pages.currentWidget() != self.home:
             self.viewer.zoomin(1.1)
@@ -258,62 +332,40 @@ class PDFReader(QMainWindow):
         if self.pages.currentWidget() != self.home:
             self.viewer.fit_width()
 
-    # Return to homepage
     def show_home(self):
         self.ann_toolbar.hide()
+        self.annotate_action.setChecked(False)
+        self.btn_header_annotate.setChecked(False)
+        self.viewer.ann_toolbar_visible = False
+        self.header.hide()
+        self.doc_title.setText("Untitled")
         self.home.refresh_recent_files()
         self.pages.setCurrentWidget(self.home)
         self.setWindowTitle("rt-PDF")
 
-    # Open PDF using file picker
     def open_pdf(self):
         path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Open PDF",
-            "",
-            "PDF Files (*.pdf)",
+            self, "Open PDF", "", "PDF Files (*.pdf)"
         )
-
         if path:
             self.open_recent_pdf(path)
 
-    # Open a selected or recently opened PDF
     def open_recent_pdf(self, path):
         if not os.path.isfile(path):
-            QMessageBox.warning(
-                self,
-                "File Not Found",
-                "This PDF no longer exists.",
-            )
+            QMessageBox.warning(self, "File Not Found", "This PDF no longer exists.")
             self.home.refresh_recent_files()
             return
-
         if not self.viewer.load(path):
-            QMessageBox.warning(
-                self,
-                "Error",
-                "Can't open PDF.",
-            )
+            QMessageBox.warning(self, "Error", "Can't open PDF.")
             return
-
-        # Save PDF in recent files
         self.home.add_recent_file(path)
         self.current_pdf_path = path
-
-        # Load thumbnails into sidebar and page count into bottom bar
         self.sidebar.load_document(self.viewer.doc)
         self.bottom_bar.set_document(self.viewer.doc.pageCount())
-
-        # Display the PDF with sidebar
+        self.header.show()
+        self.doc_title.setText(os.path.basename(path))
         self.pages.setCurrentWidget(self.viewer_page)
         self.setWindowTitle(f"rt-PDF - {os.path.basename(path)}")
-        self.ann_toolbar.show()
-        self.ann_toolbar.raise_()
-        self.ann_toolbar.adjustSize()
-        self.ann_toolbar.move(
-            max(10, (self.viewer.width() - self.ann_toolbar.width()) // 2),
-            20
-        )
 
     def save_pdf(self):
         if not self.current_pdf_path:
@@ -327,21 +379,20 @@ class PDFReader(QMainWindow):
         if not self.current_pdf_path:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Save PDF As",
-            self.current_pdf_path,
-            "PDF Files (*.pdf)",
+            self, "Save PDF As", self.current_pdf_path, "PDF Files (*.pdf)"
         )
         if path:
             if self.viewer.ann_manager.save_to_pdf(self.current_pdf_path, path):
                 self.current_pdf_path = path
                 self.home.add_recent_file(path)
                 self.setWindowTitle(f"rt-PDF - {os.path.basename(path)}")
-                QMessageBox.information(self, "Saved", f"Saved successfully to:\n{os.path.basename(path)}")
+                QMessageBox.information(
+                    self, "Saved",
+                    f"Saved successfully to:\n{os.path.basename(path)}"
+                )
             else:
                 QMessageBox.warning(self, "Error", "Failed to save annotations.")
 
-    # Drag and drop support
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls():
             for url in event.mimeData().urls():
@@ -361,27 +412,24 @@ class PDFReader(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
-
-    # Set application-wide dark palette so all native dialogs match
     palette = QPalette()
-    palette.setColor(QPalette.ColorRole.Window, QColor("#121214"))
-    palette.setColor(QPalette.ColorRole.WindowText, QColor("#e5e5ea"))
-    palette.setColor(QPalette.ColorRole.Base, QColor("#18181b"))
+    palette.setColor(QPalette.ColorRole.Window, QColor(BG))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor(TEXT_PRIMARY))
+    palette.setColor(QPalette.ColorRole.Base, QColor(SURFACE))
     palette.setColor(QPalette.ColorRole.AlternateBase, QColor("#1e1e22"))
     palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#27272a"))
     palette.setColor(QPalette.ColorRole.ToolTipText, QColor("#ffffff"))
-    palette.setColor(QPalette.ColorRole.Text, QColor("#e5e5ea"))
+    palette.setColor(QPalette.ColorRole.Text, QColor(TEXT_PRIMARY))
     palette.setColor(QPalette.ColorRole.Button, QColor("#222226"))
-    palette.setColor(QPalette.ColorRole.ButtonText, QColor("#e5e5ea"))
+    palette.setColor(QPalette.ColorRole.ButtonText, QColor(TEXT_PRIMARY))
     palette.setColor(QPalette.ColorRole.BrightText, QColor("#ffffff"))
-    palette.setColor(QPalette.ColorRole.Highlight, QColor("#2563eb"))
+    palette.setColor(QPalette.ColorRole.Highlight, QColor(ACCENT))
     palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
     app.setPalette(palette)
 
     window = PDFReader()
     window.show()
 
-    # Open PDF passed via CLI argument if present
     if len(sys.argv) > 1:
         cli_path = sys.argv[1]
         if os.path.isfile(cli_path):

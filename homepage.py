@@ -1,78 +1,96 @@
 import os
 
 from PySide6.QtCore import Qt, QSettings, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QWidget,
-    QVBoxLayout,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QListWidget,
-    QListWidgetItem,
-    QStackedWidget,
-    QFileDialog,
-    QMessageBox,
-    QFrame,
-    QButtonGroup,
-    QDialog,
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QListWidget, QListWidgetItem, QStackedWidget, QFileDialog,
+    QMessageBox, QFrame, QButtonGroup, QDialog, QGraphicsDropShadowEffect
 )
 from pypdf import PdfReader
 
 from pdf_ops import (
-    merge_pdf,
-    split_pdf,
-    split_pdf_at_page,
-    split_pdf_by_cut_points,
-    split_pdf_by_ranges,
-    convert_imagestopdf,
+    merge_pdf, split_pdf, split_pdf_at_page,
+    split_pdf_by_cut_points, split_pdf_by_ranges, convert_imagestopdf,
 )
 from split_dialog import SplitDialog
 
 
+# -------------------------------------------------------------
+# Design tokens
+# -------------------------------------------------------------
+BG = "#0f0f12"
+SURFACE = "#18181b"
+CARD = "#1f1f23"
+BORDER = "#2a2a2f"
+ACCENT = "#3b82f6"
+ACCENT_HOVER = "#2563eb"
+TEXT_PRIMARY = "#f3f4f6"
+TEXT_SECONDARY = "#a1a1aa"
+TEXT_MUTED = "#71717a"
+
+
+def shadow(blur=20, offset_y=6, color="#000000", alpha=60):
+    s = QGraphicsDropShadowEffect()
+    s.setBlurRadius(blur)
+    c = QColor(color)
+    c.setAlpha(alpha)
+    s.setColor(c)
+    s.setOffset(0, offset_y)
+    return s
+
+
 class ToolCard(QFrame):
+    """Modern tool card with subtle hover lift and accent border on active."""
     clicked = Signal()
 
-    def __init__(self, title_text, desc_text, action_text="Select", parent=None):
+    def __init__(self, title_text, desc_text, action_text="Go", parent=None):
         super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setStyleSheet("""
-            ToolCard {
-                background-color: #202024;
-                border: 1px solid #333338;
-                border-radius: 12px;
-            }
-            ToolCard:hover {
-                background-color: #27272c;
-                border: 1.5px solid #3b82f6;
-            }
-            QLabel#Title {
-                color: #ffffff;
-                font-size: 16px;
+        self.setFixedHeight(110)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+
+        self.setStyleSheet(f"""
+            ToolCard {{
+                background-color: {CARD};
+                border: 1px solid {BORDER};
+                border-radius: 14px;
+            }}
+            ToolCard:hover {{
+                background-color: #26262b;
+                border: 1px solid {ACCENT};
+            }}
+            QLabel#Title {{
+                color: {TEXT_PRIMARY};
+                font-size: 15px;
                 font-weight: 700;
-            }
-            QLabel#Desc {
-                color: #9ca3af;
-                font-size: 13px;
+                background: transparent;
+            }}
+            QLabel#Desc {{
+                color: {TEXT_SECONDARY};
+                font-size: 12.5px;
                 line-height: 1.4;
-            }
-            QPushButton#ActionBtn {
-                background-color: #2563eb;
+                background: transparent;
+            }}
+            QPushButton#ActionBtn {{
+                background-color: {ACCENT};
                 color: #ffffff;
-                font-weight: 600;
-                font-size: 13px;
-                padding: 8px 18px;
+                font-size: 12px;
+                font-weight: 700;
+                padding: 7px 16px;
                 border-radius: 8px;
                 border: none;
-            }
-            QPushButton#ActionBtn:hover {
-                background-color: #1d4ed8;
-            }
+            }}
+            QPushButton#ActionBtn:hover {{
+                background-color: {ACCENT_HOVER};
+            }}
         """)
 
+        self.setGraphicsEffect(shadow(blur=14, offset_y=4))
+
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(20, 16, 20, 16)
-        layout.setSpacing(16)
+        layout.setContentsMargins(18, 14, 16, 14)
+        layout.setSpacing(14)
 
         text_layout = QVBoxLayout()
         text_layout.setSpacing(4)
@@ -101,6 +119,31 @@ class ToolCard(QFrame):
             super().mousePressEvent(event)
 
 
+class EmptyState(QFrame):
+    def __init__(self, title, subtitle, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(f"""
+            QFrame {{ background-color: transparent; }}
+            QLabel {{ color: {TEXT_SECONDARY}; background: transparent; }}
+        """)
+        layout = QVBoxLayout(self)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.setSpacing(8)
+
+        t = QLabel(title, self)
+        t.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {TEXT_PRIMARY};")
+        t.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        s = QLabel(subtitle, self)
+        s.setStyleSheet(f"font-size: 12px; color: {TEXT_MUTED};")
+        s.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        s.setWordWrap(True)
+
+        layout.addWidget(t)
+        layout.addWidget(s)
+
+
 class HomePage(QWidget):
     openRequested = Signal()
     pdfSelected = Signal(str)
@@ -109,92 +152,94 @@ class HomePage(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setAutoFillBackground(True)
-        self.setStyleSheet("""
-            HomePage {
-                background-color: #121214;
-            }
-        """)
+        self.setStyleSheet(f"HomePage {{ background-color: {BG}; }}")
 
         self.settings = QSettings("rt-PDF", "rt-PDF")
-        self.recent_files = self.settings.value(
-            "recentFiles", [], type=list
-        )
+        self.recent_files = self.settings.value("recentFiles", [], type=list)
 
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(48, 36, 48, 36)
-        main_layout.setSpacing(20)
+        main_layout.setContentsMargins(32, 28, 32, 28)
+        main_layout.setSpacing(24)
 
-        # Header: Title + Subtitle and Open PDF Button
-        header_layout = QHBoxLayout()
-        title_box = QVBoxLayout()
-        title_box.setSpacing(4)
+        # ---------- Header ----------
+        header = QFrame()
+        header.setFixedHeight(72)
+        header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        header.setStyleSheet(f"QFrame {{ background-color: transparent; }}")
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(0, 0, 0, 0)
+        header_layout.setSpacing(16)
 
         title = QLabel("rt-PDF", self)
-        title.setStyleSheet("font-size: 34px; font-weight: 800; color: #ffffff;")
+        title.setStyleSheet(f"font-size: 26px; font-weight: 800; color: {TEXT_PRIMARY}; background: transparent;")
+        header_layout.addWidget(title)
 
-        subtitle = QLabel("Fast, lightweight Linux PDF reader & toolkit.", self)
-        subtitle.setStyleSheet("font-size: 14px; color: #9ca3af;")
+        subtitle = QLabel("Lightweight PDF reader, editor & toolkit for Linux", self)
+        subtitle.setStyleSheet(f"font-size: 12.5px; color: {TEXT_MUTED}; background: transparent;")
+        header_layout.addWidget(subtitle)
 
-        title_box.addWidget(title)
-        title_box.addWidget(subtitle)
-        header_layout.addLayout(title_box)
         header_layout.addStretch()
 
-        open_button = QPushButton("Open PDF", self)
-        open_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        open_button.setStyleSheet("""
-            QPushButton {
-                background-color: #2563eb;
+        open_btn = QPushButton("Open PDF", self)
+        open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        open_btn.setFixedHeight(38)
+        open_btn.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {ACCENT};
                 color: #ffffff;
-                font-size: 14px;
-                font-weight: 600;
-                padding: 10px 22px;
+                font-size: 13px;
+                font-weight: 700;
+                padding: 0 20px;
                 border-radius: 10px;
                 border: none;
-            }
-            QPushButton:hover {
-                background-color: #1d4ed8;
-            }
+            }}
+            QPushButton:hover {{ background-color: {ACCENT_HOVER}; }}
         """)
-        open_button.clicked.connect(self.openRequested.emit)
-        header_layout.addWidget(open_button, 0, Qt.AlignmentFlag.AlignVCenter)
-        main_layout.addLayout(header_layout)
+        open_btn.clicked.connect(self.openRequested.emit)
+        header_layout.addWidget(open_btn)
 
-        # Section Selector (Recent PDFs | PDF Tools)
-        nav_layout = QHBoxLayout()
-        nav_layout.setSpacing(10)
+        main_layout.addWidget(header)
 
-        nav_style = """
-            QPushButton {
-                background-color: #1e1e22;
-                color: #9ca3af;
-                font-size: 14px;
+        # ---------- Nav tabs ----------
+        nav = QFrame()
+        nav.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        nav.setStyleSheet(f"QFrame {{ background-color: transparent; }}")
+        nav_layout = QHBoxLayout(nav)
+        nav_layout.setContentsMargins(0, 0, 0, 0)
+        nav_layout.setSpacing(8)
+
+        tab_style = f"""
+            QPushButton {{
+                background-color: {SURFACE};
+                color: {TEXT_SECONDARY};
+                font-size: 12.5px;
                 font-weight: 600;
-                padding: 8px 20px;
-                border: 1px solid #333338;
+                padding: 7px 18px;
+                border: 1px solid {BORDER};
                 border-radius: 10px;
-            }
-            QPushButton:hover {
-                background-color: #28282e;
+            }}
+            QPushButton:hover {{
+                background-color: #242429;
+                color: {TEXT_PRIMARY};
+                border: 1px solid #3d3d44;
+            }}
+            QPushButton:checked {{
+                background-color: {ACCENT};
                 color: #ffffff;
-            }
-            QPushButton:checked {
-                background-color: #2563eb;
-                color: #ffffff;
-                border: 1px solid #3b82f6;
-            }
+                border: 1px solid {ACCENT};
+            }}
         """
 
-        self.btn_recent_tab = QPushButton("Recent PDFs", self)
+        self.btn_recent_tab = QPushButton("Recent", self)
         self.btn_recent_tab.setCheckable(True)
         self.btn_recent_tab.setChecked(True)
         self.btn_recent_tab.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_recent_tab.setStyleSheet(nav_style)
+        self.btn_recent_tab.setStyleSheet(tab_style)
 
-        self.btn_tools_tab = QPushButton("PDF Tools", self)
+        self.btn_tools_tab = QPushButton("Tools", self)
         self.btn_tools_tab.setCheckable(True)
         self.btn_tools_tab.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_tools_tab.setStyleSheet(nav_style)
+        self.btn_tools_tab.setStyleSheet(tab_style)
 
         self.tab_group = QButtonGroup(self)
         self.tab_group.setExclusive(True)
@@ -207,46 +252,57 @@ class HomePage(QWidget):
         nav_layout.addWidget(self.btn_recent_tab)
         nav_layout.addWidget(self.btn_tools_tab)
         nav_layout.addStretch()
-        main_layout.addLayout(nav_layout)
+        main_layout.addWidget(nav)
 
-        # Stacked Widget holding Section 0 (Recent Files) and Section 1 (PDF Tools)
+        # ---------- Stacked content ----------
         self.sections = QStackedWidget(self)
 
         # ---- Section 0: Recent Files ----
         recent_page = QWidget()
+        recent_page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        recent_page.setStyleSheet(f"QWidget {{ background-color: transparent; }}")
         recent_layout = QVBoxLayout(recent_page)
-        recent_layout.setContentsMargins(0, 8, 0, 0)
-        recent_layout.setSpacing(10)
+        recent_layout.setContentsMargins(0, 6, 0, 0)
+        recent_layout.setSpacing(12)
+
+        recent_header = QHBoxLayout()
+        recent_header.setContentsMargins(0, 0, 0, 4)
+        recent_lbl = QLabel("Recent PDFs", self)
+        recent_lbl.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 14px; font-weight: 800; background: transparent;")
+        recent_header.addWidget(recent_lbl)
+        recent_header.addStretch()
+        recent_layout.addLayout(recent_header)
 
         self.file_list = QListWidget(recent_page)
-        self.file_list.setStyleSheet("""
-            QListWidget {
-                background-color: #1a1a1d;
-                border: 1px solid #2d2d32;
+        self.file_list.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.file_list.setStyleSheet(f"""
+            QListWidget {{
+                background-color: {SURFACE};
+                border: 1px solid {BORDER};
                 border-radius: 12px;
-                padding: 8px;
                 outline: none;
-            }
-            QListWidget::item {
-                background-color: #222226;
-                color: #e5e5ea;
+                padding: 6px;
+            }}
+            QListWidget::item {{
+                background-color: {CARD};
+                color: {TEXT_PRIMARY};
                 font-size: 13px;
                 font-weight: 500;
-                padding: 10px 14px;
-                border-radius: 8px;
-                margin-bottom: 6px;
+                padding: 11px 16px;
+                border-radius: 10px;
+                margin-bottom: 7px;
                 border: 1px solid transparent;
-            }
-            QListWidget::item:hover {
-                background-color: #2c2c32;
-                border: 1px solid #3f3f46;
+            }}
+            QListWidget::item:hover {{
+                background-color: #26262b;
+                border: 1px solid #3d3d44;
+                color: {TEXT_PRIMARY};
+            }}
+            QListWidget::item:selected {{
+                background-color: {ACCENT};
                 color: #ffffff;
-            }
-            QListWidget::item:selected {
-                background-color: #1e3a8a;
-                border: 1px solid #3b82f6;
-                color: #ffffff;
-            }
+                border: 1px solid {ACCENT};
+            }}
         """)
         self.file_list.itemDoubleClicked.connect(self.open_selected_pdf)
         recent_layout.addWidget(self.file_list)
@@ -254,39 +310,30 @@ class HomePage(QWidget):
 
         # ---- Section 1: PDF Tools ----
         tools_page = QWidget()
+        tools_page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        tools_page.setStyleSheet(f"QWidget {{ background-color: transparent; }}")
         tools_layout = QVBoxLayout(tools_page)
-        tools_layout.setContentsMargins(0, 8, 0, 0)
-        tools_layout.setSpacing(14)
+        tools_layout.setContentsMargins(0, 6, 0, 0)
+        tools_layout.setSpacing(12)
 
-        # 1. Merge PDFs Tool
-        merge_card = ToolCard(
-            title_text="Merge PDFs",
-            desc_text="Combine multiple PDF documents into a single organized file.",
-            action_text="Merge Files",
-            parent=tools_page
-        )
-        merge_card.clicked.connect(self.on_merge_clicked)
-        tools_layout.addWidget(merge_card)
+        tools_header = QHBoxLayout()
+        tools_header.setContentsMargins(0, 0, 0, 4)
+        tools_lbl = QLabel("PDF Tools", self)
+        tools_lbl.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 14px; font-weight: 800; background: transparent;")
+        tools_header.addWidget(tools_lbl)
+        tools_header.addStretch()
+        tools_layout.addLayout(tools_header)
 
-        # 2. Split PDF Tool
-        split_card = ToolCard(
-            title_text="Split PDF",
-            desc_text="Split PDF into multiple parts at any page (e.g. before & after page 29), custom ranges, or individual pages.",
-            action_text="Split File",
-            parent=tools_page
-        )
-        split_card.clicked.connect(self.on_split_clicked)
-        tools_layout.addWidget(split_card)
+        cards = [
+            ("Merge PDFs", "Combine multiple PDFs into a single file.", "Merge Files", self.on_merge_clicked),
+            ("Split PDF", "Split by page, ranges, or extract individual pages.", "Split File", self.on_split_clicked),
+            ("Images to PDF", "Convert PNG, JPG, WebP images into a PDF.", "Convert Images", self.on_images_to_pdf_clicked),
+        ]
 
-        # 3. Images to PDF Tool
-        img_card = ToolCard(
-            title_text="Images to PDF",
-            desc_text="Convert images (PNG, JPG, JPEG, WebP) into a clean PDF document.",
-            action_text="Convert Images",
-            parent=tools_page
-        )
-        img_card.clicked.connect(self.on_images_to_pdf_clicked)
-        tools_layout.addWidget(img_card)
+        for title_text, desc_text, action_text, handler in cards:
+            card = ToolCard(title_text, desc_text, action_text, tools_page)
+            card.clicked.connect(handler)
+            tools_layout.addWidget(card)
 
         tools_layout.addStretch()
         self.sections.addWidget(tools_page)
@@ -297,38 +344,33 @@ class HomePage(QWidget):
 
     def refresh_recent_files(self):
         self.file_list.clear()
-
-        # Remove paths that no longer exist
-        self.recent_files = [
-            path for path in self.recent_files
-            if os.path.isfile(path)
-        ]
-
+        self.recent_files = [p for p in self.recent_files if os.path.isfile(p)]
         self.settings.setValue("recentFiles", self.recent_files)
+
+        if not self.recent_files:
+            empty = EmptyState(
+                "No recent PDFs",
+                "Open a PDF to get started. Your recent files will appear here.",
+                self,
+            )
+            self.file_list.addItem(QListWidgetItem())
+            self.file_list.setItemWidget(self.file_list.item(0), empty)
+            return
 
         for path in self.recent_files:
             item = QListWidgetItem(os.path.basename(path))
             item.setToolTip(path)
             item.setData(Qt.ItemDataRole.UserRole, path)
+            item.setSizeHint(item.sizeHint())
             self.file_list.addItem(item)
-
-        if not self.recent_files:
-            empty_item = QListWidgetItem("No recent PDFs yet")
-            empty_item.setFlags(Qt.ItemFlag.NoItemFlags)
-            self.file_list.addItem(empty_item)
 
     def add_recent_file(self, path):
         if not path:
             return
-
         path = os.path.abspath(path)
-        self.recent_files = [
-            p for p in self.recent_files if p != path
-        ]
-
+        self.recent_files = [p for p in self.recent_files if p != path]
         self.recent_files.insert(0, path)
         self.recent_files = self.recent_files[:10]
-
         self.settings.setValue("recentFiles", self.recent_files)
         self.refresh_recent_files()
 
@@ -337,45 +379,27 @@ class HomePage(QWidget):
         if path:
             self.pdfSelected.emit(path)
 
-    # ------------------ Tool Handlers ------------------
-
     def on_merge_clicked(self):
         files, _ = QFileDialog.getOpenFileNames(
-            self,
-            "Select PDF Files to Merge",
-            "",
-            "PDF Files (*.pdf)",
+            self, "Select PDF Files to Merge", "", "PDF Files (*.pdf)"
         )
-        if not files:
+        if not files or len(files) < 2:
+            if files:
+                QMessageBox.warning(self, "Merge PDFs", "Please select at least 2 PDF files.")
             return
-
-        if len(files) < 2:
-            QMessageBox.warning(
-                self,
-                "Merge PDFs",
-                "Please select at least 2 PDF files to merge.",
-            )
-            return
-
         output_path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Save Merged PDF As",
-            "merged.pdf",
-            "PDF Files (*.pdf)",
+            self, "Save Merged PDF As", "merged.pdf", "PDF Files (*.pdf)"
         )
         if not output_path:
             return
-
         if not output_path.lower().endswith(".pdf"):
             output_path += ".pdf"
-
         try:
             merge_pdf(files, output_path)
             self.add_recent_file(output_path)
             reply = QMessageBox.question(
-                self,
-                "Merge Successful",
-                f"Successfully merged {len(files)} PDFs!\n\nWould you like to open the merged PDF now?",
+                self, "Merge Successful",
+                f"Successfully merged {len(files)} PDFs!\n\nOpen the merged PDF now?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
             )
@@ -386,29 +410,19 @@ class HomePage(QWidget):
 
     def on_split_clicked(self):
         file, _ = QFileDialog.getOpenFileName(
-            self,
-            "Select PDF to Split",
-            "",
-            "PDF Files (*.pdf)",
+            self, "Select PDF to Split", "", "PDF Files (*.pdf)"
         )
         if not file:
             return
-
         try:
             reader = PdfReader(file)
             total_pages = len(reader.pages)
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Could not open PDF file:\n{e}")
             return
-
         if total_pages <= 1:
-            QMessageBox.information(
-                self,
-                "Split PDF",
-                "This PDF only has 1 page, so it cannot be split.",
-            )
+            QMessageBox.information(self, "Split PDF", "This PDF only has 1 page.")
             return
-
         dialog = SplitDialog(file, total_pages, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             mode, param, output_dir = dialog.get_split_parameters()
@@ -421,15 +435,12 @@ class HomePage(QWidget):
                     generated = split_pdf_by_ranges(file, page_ranges=param, output_dir=output_dir)
                 else:
                     generated = split_pdf(file, output_dir=output_dir)
-
                 if generated:
                     for g in generated:
                         self.add_recent_file(g)
-
                     reply = QMessageBox.question(
-                        self,
-                        "Split Complete",
-                        f"Successfully created {len(generated)} files in:\n{output_dir}\n\nWould you like to open Part 1 now?",
+                        self, "Split Complete",
+                        f"Successfully created {len(generated)} files in:\n{output_dir}\n\nOpen Part 1 now?",
                         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                         QMessageBox.StandardButton.Yes,
                     )
@@ -440,33 +451,24 @@ class HomePage(QWidget):
 
     def on_images_to_pdf_clicked(self):
         images, _ = QFileDialog.getOpenFileNames(
-            self,
-            "Select Images to Convert",
-            "",
-            "Images (*.png *.jpg *.jpeg *.bmp *.webp);;All Files (*)",
+            self, "Select Images to Convert", "",
+            "Images (*.png *.jpg *.jpeg *.bmp *.webp);;All Files (*)"
         )
         if not images:
             return
-
         output_path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Save Converted PDF As",
-            "converted_images.pdf",
-            "PDF Files (*.pdf)",
+            self, "Save Converted PDF As", "converted_images.pdf", "PDF Files (*.pdf)"
         )
         if not output_path:
             return
-
         if not output_path.lower().endswith(".pdf"):
             output_path += ".pdf"
-
         try:
             convert_imagestopdf(images, output_path)
             self.add_recent_file(output_path)
             reply = QMessageBox.question(
-                self,
-                "Conversion Successful",
-                f"Successfully converted {len(images)} images to PDF!\n\nWould you like to open the new PDF now?",
+                self, "Conversion Successful",
+                f"Successfully converted {len(images)} images to PDF!\n\nOpen the new PDF now?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
             )
