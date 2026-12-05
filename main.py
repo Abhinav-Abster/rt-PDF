@@ -6,23 +6,23 @@ from PySide6.QtGui import QAction, QKeySequence, QPalette, QColor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QFileDialog, QMessageBox,
     QStackedWidget, QSplitter, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton,
+    QLabel, QPushButton, QLineEdit, QSpinBox
 )
 
 from homepage import HomePage
 from smooth_pdf import SmoothPdfViewer
-from annotation import AnnotationToolbar, ToolType
+from annotation import ToolType
 from sidebar import ThumbnailSidebar
-from bottom_bar import BottomBar
+from drawboard_ui import DrawboardToolRail, ToolPopover
 
 
 BG = "#0f0f12"
-SURFACE = "#18181b"
+SURFACE = "#16161a"
 ACCENT = "#3b82f6"
 ACCENT_HOVER = "#2563eb"
 TEXT_PRIMARY = "#e5e5ea"
 TEXT_SECONDARY = "#94a3b8"
-BORDER = "#2a2a2f"
+BORDER = "#2a2a30"
 
 
 class PDFReader(QMainWindow):
@@ -30,46 +30,15 @@ class PDFReader(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("rt-PDF")
-        self.resize(1100, 720)
+        self.resize(1200, 780)
         self.setAcceptDrops(True)
+        self.current_pdf_path = None
+        self._dirty = False
 
         self.setStyleSheet(f"""
-            QMainWindow {{
+            QMainWindow, QStackedWidget {{
                 background-color: {BG};
                 color: {TEXT_PRIMARY};
-            }}
-            QToolBar {{
-                background-color: {SURFACE};
-                border-bottom: 1px solid {BORDER};
-                spacing: 6px;
-                padding: 6px 10px;
-            }}
-            QToolBar::separator {{
-                width: 1px;
-                background-color: {BORDER};
-                margin: 4px 6px;
-            }}
-            QToolButton {{
-                background-color: transparent;
-                color: {TEXT_SECONDARY};
-                font-size: 12.5px;
-                font-weight: 600;
-                padding: 6px 12px;
-                border-radius: 8px;
-                border: 1px solid transparent;
-            }}
-            QToolButton:hover {{
-                background-color: #242429;
-                color: {TEXT_PRIMARY};
-                border: 1px solid {BORDER};
-            }}
-            QToolButton:checked {{
-                background-color: {ACCENT};
-                color: #ffffff;
-                border: 1px solid {ACCENT};
-            }}
-            QStackedWidget {{
-                background-color: {BG};
             }}
             QMessageBox {{
                 background-color: {SURFACE};
@@ -99,28 +68,22 @@ class PDFReader(QMainWindow):
         self.home = HomePage(self)
         self.viewer = SmoothPdfViewer(self)
         self.sidebar = ThumbnailSidebar(self)
-        self.bottom_bar = BottomBar(self)
 
         self.viewer_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.viewer_splitter.addWidget(self.sidebar)
         self.viewer_splitter.addWidget(self.viewer)
         self.viewer_splitter.setCollapsible(0, True)
         self.viewer_splitter.setCollapsible(1, False)
-        self.viewer_splitter.setSizes([160, 940])
+        self.viewer_splitter.setSizes([165, 980])
         self.viewer_splitter.setStyleSheet(f"""
-            QSplitter::handle {{
-                background-color: {BORDER};
-                width: 1px;
-            }}
-            QSplitter::handle:hover {{
-                background-color: {ACCENT};
-            }}
+            QSplitter::handle {{ background-color: {BORDER}; width: 1px; }}
+            QSplitter::handle:hover {{ background-color: {ACCENT}; }}
         """)
 
-        # ---------- Top App Bar (viewer only) ----------
+        # ---------- Top App Bar ----------
         self.header = QWidget()
         self.header.setObjectName("Header")
-        self.header.setFixedHeight(56)
+        self.header.setFixedHeight(48)
         self.header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.header.setStyleSheet(f"""
             QWidget#Header {{
@@ -129,77 +92,125 @@ class PDFReader(QMainWindow):
             }}
             QLabel#HeaderTitle {{
                 color: {TEXT_PRIMARY};
-                font-size: 15px;
+                font-size: 14px;
                 font-weight: 700;
                 background: transparent;
             }}
             QPushButton#HeaderBtn {{
                 background-color: transparent;
                 color: {TEXT_SECONDARY};
-                font-size: 13px;
+                font-size: 12.5px;
                 font-weight: 600;
-                padding: 6px 14px;
+                padding: 5px 12px;
                 border-radius: 8px;
                 border: 1px solid transparent;
             }}
             QPushButton#HeaderBtn:hover {{
-                background-color: #242429;
+                background-color: #23232a;
                 color: {TEXT_PRIMARY};
                 border: 1px solid {BORDER};
             }}
             QPushButton#HeaderBtn:checked {{
+                background-color: #23232a;
+                color: #ffffff;
+                border: 1px solid #3f3f46;
+            }}
+            QPushButton#SaveBtn {{
                 background-color: {ACCENT};
                 color: #ffffff;
-                border: 1px solid {ACCENT};
+                font-size: 12.5px;
+                font-weight: 700;
+                padding: 5px 14px;
+                border-radius: 8px;
+                border: none;
+            }}
+            QPushButton#SaveBtn:hover {{
+                background-color: {ACCENT_HOVER};
             }}
         """)
 
         h_layout = QHBoxLayout(self.header)
-        h_layout.setContentsMargins(16, 0, 16, 0)
-        h_layout.setSpacing(8)
+        h_layout.setContentsMargins(12, 0, 14, 0)
+        h_layout.setSpacing(6)
 
         self.btn_back_home = QPushButton("← Home", self)
         self.btn_back_home.setObjectName("HeaderBtn")
         self.btn_back_home.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_back_home.setToolTip("Back to Home (Esc)")
         self.btn_back_home.clicked.connect(self.show_home)
         h_layout.addWidget(self.btn_back_home)
 
+        self.btn_sidebar = QPushButton("Pages", self)
+        self.btn_sidebar.setObjectName("HeaderBtn")
+        self.btn_sidebar.setCheckable(True)
+        self.btn_sidebar.setChecked(True)
+        self.btn_sidebar.setToolTip("Toggle Pages Sidebar (F4)")
+        self.btn_sidebar.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_sidebar.toggled.connect(self.toggle_sidebar)
+        h_layout.addWidget(self.btn_sidebar)
+
         self.doc_title = QLabel("Untitled", self)
         self.doc_title.setObjectName("HeaderTitle")
-        self.doc_title.setAlignment(
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        )
+        h_layout.addSpacing(8)
         h_layout.addWidget(self.doc_title)
 
         h_layout.addStretch()
 
-        self.btn_header_annotate = QPushButton("Annotate", self)
-        self.btn_header_annotate.setObjectName("HeaderBtn")
-        self.btn_header_annotate.setCheckable(True)
-        self.btn_header_annotate.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_header_annotate.setToolTip("Annotation tools (A)")
-        self.btn_header_annotate.clicked.connect(
-            lambda checked: self.viewer.show_annotation_toolbar(checked)
-        )
-        h_layout.addWidget(self.btn_header_annotate)
+        self.btn_open = QPushButton("Open", self)
+        self.btn_open.setObjectName("HeaderBtn")
+        self.btn_open.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_open.clicked.connect(self.open_pdf)
+        h_layout.addWidget(self.btn_open)
+
+        self.btn_smooth = QPushButton("Smooth", self)
+        self.btn_smooth.setObjectName("HeaderBtn")
+        self.btn_smooth.setCheckable(True)
+        self.btn_smooth.setChecked(True)
+        self.btn_smooth.setToolTip("Toggle Smooth Scrolling")
+        self.btn_smooth.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_smooth.toggled.connect(lambda c: setattr(self.viewer, "smooth_scroll", c))
+        h_layout.addWidget(self.btn_smooth)
+
+        self.btn_save_as = QPushButton("Save As", self)
+        self.btn_save_as.setObjectName("HeaderBtn")
+        self.btn_save_as.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_save_as.clicked.connect(self.save_as_pdf)
+        h_layout.addWidget(self.btn_save_as)
 
         self.btn_header_save = QPushButton("Save", self)
-        self.btn_header_save.setObjectName("HeaderBtn")
+        self.btn_header_save.setObjectName("SaveBtn")
+        self.btn_header_save.setToolTip("Save PDF text edits & annotations (Ctrl+S)")
         self.btn_header_save.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_header_save.setToolTip("Save annotations (Ctrl+S)")
         self.btn_header_save.clicked.connect(self.save_pdf)
         h_layout.addWidget(self.btn_header_save)
 
-        self.header.hide()
-
+        # ---------- Viewer Workspace: Splitter + Right Annotation Tool Rail ----------
         self.viewer_page = QWidget()
         viewer_layout = QVBoxLayout(self.viewer_page)
         viewer_layout.setContentsMargins(0, 0, 0, 0)
         viewer_layout.setSpacing(0)
         viewer_layout.addWidget(self.header, 0)
-        viewer_layout.addWidget(self.viewer_splitter, 1)
-        viewer_layout.addWidget(self.bottom_bar, 0)
+
+        workspace = QWidget(self.viewer_page)
+        ws_layout = QHBoxLayout(workspace)
+        ws_layout.setContentsMargins(0, 0, 0, 0)
+        ws_layout.setSpacing(0)
+
+        self.tool_rail = DrawboardToolRail(workspace)
+        ws_layout.addWidget(self.viewer_splitter, 1)
+        ws_layout.addWidget(self.tool_rail, 0)
+        viewer_layout.addWidget(workspace, 1)
+
+        # Floating Tool Properties Popover (opens inward to the left of the right rail)
+        self.tool_popover = ToolPopover(self.viewer_page)
+        self.tool_popover.colorChanged.connect(self.viewer.set_color)
+        self.tool_popover.widthChanged.connect(self.viewer.set_stroke_width)
+        self.tool_popover.opacityChanged.connect(self.viewer.set_opacity)
+
+        self.tool_rail.toolSelected.connect(self._on_tool_selected)
+        self.tool_rail.popoverRequested.connect(self._toggle_popover)
+        self.tool_rail.presetSelected.connect(self._on_preset_selected)
+        self.tool_rail.undoRequested.connect(self.viewer.undo)
+        self.tool_rail.redoRequested.connect(self.viewer.redo)
 
         self.pages = QStackedWidget()
         self.pages.addWidget(self.home)
@@ -207,117 +218,69 @@ class PDFReader(QMainWindow):
         self.setCentralWidget(self.pages)
         self.pages.setCurrentWidget(self.home)
 
-        self.current_pdf_path = None
-
-        # Annotation toolbar on right edge of viewer
-        self.ann_toolbar = AnnotationToolbar(self.viewer)
-        self.viewer.ann_toolbar = self.ann_toolbar
-        self.ann_toolbar.toolChanged.connect(self.viewer.set_tool)
-        self.ann_toolbar.colorChanged.connect(self.viewer.set_color)
-        self.ann_toolbar.widthChanged.connect(self.viewer.set_stroke_width)
-        self.ann_toolbar.opacityChanged.connect(self.viewer.set_opacity)
-        self.ann_toolbar.undoRequested.connect(self.viewer.undo)
-        self.ann_toolbar.redoRequested.connect(self.viewer.redo)
-        self.ann_toolbar.hide()
-
         self.sidebar.pageSelected.connect(self.viewer.scroll_to_page)
+        self.sidebar.visibilityToggled.connect(self.btn_sidebar.setChecked)
         self.viewer.pageChanged.connect(self.sidebar.set_current_page)
-        self.viewer.pageChanged.connect(self.bottom_bar.set_page)
-        self.bottom_bar.prevPageRequested.connect(self.viewer.prev_page)
-        self.bottom_bar.nextPageRequested.connect(self.viewer.next_page)
-        self.viewer.zoomChanged.connect(self.bottom_bar.set_zoom)
-        self.bottom_bar.jumpPageRequested.connect(
-            lambda page: self.viewer.scroll_to_page(page - 1)
-        )
-
+        self.viewer.dirtyChanged.connect(self._on_dirty_changed)
         self.home.openRequested.connect(self.open_pdf)
         self.home.pdfSelected.connect(self.open_recent_pdf)
 
-        file_toolbar = self.addToolBar("File")
+        self._bind_action("Save", QKeySequence.StandardKey.Save, self.save_pdf)
+        self._bind_action("Save As", QKeySequence.StandardKey.SaveAs, self.save_as_pdf)
+        self._bind_action("Sidebar", QKeySequence("F4"), lambda: self.btn_sidebar.toggle())
+        self._bind_action("Zoom In", QKeySequence.StandardKey.ZoomIn, self.zoomin)
+        self._bind_action("Zoom Out", QKeySequence.StandardKey.ZoomOut, self.zoomout)
+        self._bind_action("Fit Width", QKeySequence("Ctrl+0"), self.fit_to_width)
+        self._bind_action("Undo", QKeySequence.StandardKey.Undo, self.viewer.undo)
+        self._bind_action("Redo", QKeySequence.StandardKey.Redo, self.viewer.redo)
 
-        self.sidebar_action = QAction("Sidebar", self)
-        self.sidebar_action.setCheckable(True)
-        self.sidebar_action.setChecked(True)
-        self.sidebar_action.setShortcut(QKeySequence("F4"))
-        self.sidebar_action.toggled.connect(self.toggle_sidebar)
-        file_toolbar.addAction(self.sidebar_action)
-        self.sidebar.visibilityToggled.connect(self.sidebar_action.setChecked)
+    def _bind_action(self, name: str, seq, slot):
+        act = QAction(name, self)
+        act.setShortcut(seq)
+        act.triggered.connect(slot)
+        self.addAction(act)
+        return act
 
-        open_action = QAction("Open", self)
-        open_action.triggered.connect(self.open_pdf)
-        file_toolbar.addAction(open_action)
+    def _on_tool_selected(self, tool: ToolType):
+        self.viewer.set_tool(tool)
+        if tool not in (ToolType.PEN, ToolType.HIGHLIGHTER, ToolType.RECTANGLE):
+            self.tool_popover.hide()
 
-        save_action = QAction("Save", self)
-        save_action.setShortcut(QKeySequence.StandardKey.Save)
-        save_action.triggered.connect(self.save_pdf)
-        file_toolbar.addAction(save_action)
+    def _on_preset_selected(self, tool: ToolType, color: QColor, width: float, opacity: float):
+        self.viewer.apply_preset(tool, color, width, opacity)
+        self.tool_popover.sync_values(color, width, opacity)
 
-        save_as_action = QAction("Save As", self)
-        save_as_action.setShortcut(QKeySequence.StandardKey.SaveAs)
-        save_as_action.triggered.connect(self.save_as_pdf)
-        file_toolbar.addAction(save_as_action)
-
-        home_action = QAction("Home", self)
-        home_action.triggered.connect(self.show_home)
-        file_toolbar.addAction(home_action)
-
-        annotate_action = QAction("Annotate", self)
-        annotate_action.setCheckable(True)
-        annotate_action.setChecked(False)
-        annotate_action.setShortcut(QKeySequence("A"))
-        annotate_action.toggled.connect(self.viewer.toggle_annotation_toolbar)
-        annotate_action.toggled.connect(self.btn_header_annotate.setChecked)
-        file_toolbar.addAction(annotate_action)
-        self.annotate_action = annotate_action
-
-        smooth_toolbar = self.addToolBar("View")
-
-        smooth_action = QAction("Smooth Scroll", self)
-        smooth_action.setCheckable(True)
-        smooth_action.setChecked(True)
-        smooth_action.toggled.connect(
-            lambda checked: setattr(self.viewer, "smooth_scroll", checked)
+    def _position_popover(self):
+        x = max(
+            12,
+            self.viewer_page.width() - self.tool_rail.width() - self.tool_popover.width() - 10,
         )
-        smooth_toolbar.addAction(smooth_action)
+        y = self.header.height() + 72
+        self.tool_popover.move(x, y)
 
-        # Keyboard shortcuts
-        zoom_in_action = QAction("Zoom In", self)
-        zoom_in_action.setShortcut(QKeySequence.StandardKey.ZoomIn)
-        zoom_in_action.triggered.connect(self.zoomin)
-        self.addAction(zoom_in_action)
+    def _toggle_popover(self):
+        if self.tool_popover.isVisible():
+            self.tool_popover.hide()
+        else:
+            self._position_popover()
+            self.tool_popover.show()
+            self.tool_popover.raise_()
 
-        zoom_out_action = QAction("Zoom Out", self)
-        zoom_out_action.setShortcut(QKeySequence.StandardKey.ZoomOut)
-        zoom_out_action.triggered.connect(self.zoomout)
-        self.addAction(zoom_out_action)
+    def _on_dirty_changed(self, dirty: bool):
+        self._dirty = dirty
+        self._refresh_title()
 
-        fit_width_action = QAction("Fit to Width", self)
-        fit_width_action.setShortcut(QKeySequence("Ctrl+0"))
-        fit_width_action.triggered.connect(self.fit_to_width)
-        self.addAction(fit_width_action)
+    def _refresh_title(self):
+        if not self.current_pdf_path:
+            self.doc_title.setText("Untitled")
+            self.setWindowTitle("rt-PDF")
+            return
+        name = os.path.basename(self.current_pdf_path)
+        dot = " •" if self._dirty else ""
+        self.doc_title.setText(f"{name}{dot}")
+        self.setWindowTitle(f"rt-PDF - {name}{dot}")
 
-        undo_action = QAction("Undo", self)
-        undo_action.setShortcut(QKeySequence.StandardKey.Undo)
-        undo_action.triggered.connect(self.viewer.undo)
-        self.addAction(undo_action)
-
-        redo_action = QAction("Redo", self)
-        redo_action.setShortcut(QKeySequence.StandardKey.Redo)
-        redo_action.triggered.connect(self.viewer.redo)
-        self.addAction(redo_action)
-
-        smooth_toolbar.addSeparator()
-        zoom_out_button = QAction("-", self)
-        zoom_out_button.triggered.connect(self.zoomout)
-        smooth_toolbar.addAction(zoom_out_button)
-        zoom_in_button = QAction("+", self)
-        zoom_in_button.triggered.connect(self.zoomin)
-        smooth_toolbar.addAction(zoom_in_button)
-        fit_button = QAction("Fit Width", self)
-        fit_button.triggered.connect(self.fit_to_width)
-        smooth_toolbar.addAction(fit_button)
-
-    def toggle_sidebar(self, checked):
+    def toggle_sidebar(self, checked: bool):
         self.sidebar.setVisible(checked)
 
     def zoomin(self):
@@ -333,15 +296,13 @@ class PDFReader(QMainWindow):
             self.viewer.fit_width()
 
     def show_home(self):
-        self.ann_toolbar.hide()
-        self.annotate_action.setChecked(False)
-        self.btn_header_annotate.setChecked(False)
-        self.viewer.ann_toolbar_visible = False
-        self.header.hide()
-        self.doc_title.setText("Untitled")
+        self.viewer.inline_editor.commit()
+        self.tool_popover.hide()
+        self.current_pdf_path = None
+        self._dirty = False
         self.home.refresh_recent_files()
         self.pages.setCurrentWidget(self.home)
-        self.setWindowTitle("rt-PDF")
+        self._refresh_title()
 
     def open_pdf(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -350,7 +311,7 @@ class PDFReader(QMainWindow):
         if path:
             self.open_recent_pdf(path)
 
-    def open_recent_pdf(self, path):
+    def open_recent_pdf(self, path: str):
         if not os.path.isfile(path):
             QMessageBox.warning(self, "File Not Found", "This PDF no longer exists.")
             self.home.refresh_recent_files()
@@ -360,20 +321,21 @@ class PDFReader(QMainWindow):
             return
         self.home.add_recent_file(path)
         self.current_pdf_path = path
+        self._dirty = False
         self.sidebar.load_document(self.viewer.doc)
-        self.bottom_bar.set_document(self.viewer.doc.pageCount())
-        self.header.show()
-        self.doc_title.setText(os.path.basename(path))
+        self._refresh_title()
         self.pages.setCurrentWidget(self.viewer_page)
-        self.setWindowTitle(f"rt-PDF - {os.path.basename(path)}")
 
     def save_pdf(self):
         if not self.current_pdf_path:
             return
-        if self.viewer.ann_manager.save_to_pdf(self.current_pdf_path, self.current_pdf_path):
-            QMessageBox.information(self, "Saved", "Annotations saved successfully to the PDF!")
+        if self.viewer.save_document(self.current_pdf_path):
+            self.sidebar.load_document(self.viewer.doc)
+            self._dirty = False
+            self._refresh_title()
+            QMessageBox.information(self, "Saved", "PDF text edits and annotations saved!")
         else:
-            QMessageBox.warning(self, "Error", "Failed to save annotations to the PDF.")
+            QMessageBox.warning(self, "Error", "Failed to save PDF.")
 
     def save_as_pdf(self):
         if not self.current_pdf_path:
@@ -382,16 +344,52 @@ class PDFReader(QMainWindow):
             self, "Save PDF As", self.current_pdf_path, "PDF Files (*.pdf)"
         )
         if path:
-            if self.viewer.ann_manager.save_to_pdf(self.current_pdf_path, path):
+            if not path.lower().endswith(".pdf"):
+                path += ".pdf"
+            if self.viewer.save_document(path):
                 self.current_pdf_path = path
                 self.home.add_recent_file(path)
-                self.setWindowTitle(f"rt-PDF - {os.path.basename(path)}")
+                self.sidebar.load_document(self.viewer.doc)
+                self._dirty = False
+                self._refresh_title()
                 QMessageBox.information(
                     self, "Saved",
-                    f"Saved successfully to:\n{os.path.basename(path)}"
+                    f"Saved successfully to:\n{os.path.basename(path)}",
                 )
             else:
-                QMessageBox.warning(self, "Error", "Failed to save annotations.")
+                QMessageBox.warning(self, "Error", "Failed to save PDF.")
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "tool_popover") and self.tool_popover.isVisible():
+            self._position_popover()
+
+    def keyPressEvent(self, event):
+        if (
+            self.pages.currentWidget() == self.viewer_page
+            and not isinstance(QApplication.focusWidget(), (QLineEdit, QSpinBox))
+            and not self.viewer.inline_editor.isVisible()
+        ):
+            k = event.key()
+            mapping = {
+                Qt.Key.Key_Escape: ToolType.HAND,
+                Qt.Key.Key_T: ToolType.TEXT_EDIT,
+                Qt.Key.Key_P: ToolType.PEN,
+                Qt.Key.Key_H: ToolType.HIGHLIGHTER,
+                Qt.Key.Key_E: ToolType.ERASER,
+                Qt.Key.Key_R: ToolType.RECTANGLE,
+            }
+            if k in mapping:
+                t = mapping[k]
+                self.tool_rail.set_tool_checked(t)
+                self._on_tool_selected(t)
+                event.accept()
+                return
+            if k == Qt.Key.Key_A:
+                self._toggle_popover()
+                event.accept()
+                return
+        super().keyPressEvent(event)
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls():
