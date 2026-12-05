@@ -22,7 +22,6 @@ class ToolType(Enum):
     HAND = "hand"              # Default smooth scrolling & navigation
     PEN = "pen"                # Freehand vector ink
     HIGHLIGHTER = "highlighter"# Semi-transparent ink (multiply blend)
-    TEXT = "text"              # Text note annotation
     ERASER = "eraser"          # Click/drag over stroke to delete
     RECTANGLE = "rectangle"    # Shapes
 
@@ -89,20 +88,6 @@ class AnnotationStroke:
             painter.setPen(pen)
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRect(screen_r)
-
-        elif self.tool == ToolType.TEXT and self.text:
-            from PySide6.QtGui import QFont
-            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-            text_color = QColor(self.color)
-            text_color.setAlpha(int(min(self.opacity, 1.0) * 255))
-            painter.setPen(QPen(text_color))
-            font = QFont("sans-serif", max(7, int(self.font_size * scale_x)))
-            painter.setFont(font)
-            pt = self.points[0] if self.points else QPointF(0, 0)
-            painter.drawText(
-                QPointF(page_rect.x() + pt.x() * scale_x, page_rect.y() + pt.y() * scale_y),
-                self.text
-            )
 
         painter.restore()
 
@@ -230,25 +215,6 @@ class AnnotationManager:
                             self.pages_annotations[page_idx] = []
                         self.pages_annotations[page_idx].append(s)
 
-                    elif atype == pymupdf.PDF_ANNOT_FREE_TEXT:
-                        content = a.info.get('content', '')
-                        colors = a.colors.get('stroke') or a.colors.get('text') or [0.0, 0.0, 0.0]
-                        c = QColor.fromRgbF(colors[0], colors[1], colors[2]) if len(colors) >= 3 else QColor("#000000")
-                        r = a.rect
-                        pt = QPointF(r.x0, r.y0 + 12)
-                        opacity = getattr(a, 'opacity', 1.0) or 1.0
-                        s = AnnotationStroke(
-                            tool=ToolType.TEXT,
-                            page_index=page_idx,
-                            points=[pt],
-                            text=content,
-                            color=c,
-                            font_size=14.0,
-                            opacity=float(opacity)
-                        )
-                        if page_idx not in self.pages_annotations:
-                            self.pages_annotations[page_idx] = []
-                        self.pages_annotations[page_idx].append(s)
             doc.close()
         except Exception as e:
             print(f"Error loading PDF annotations: {e}")
@@ -301,15 +267,6 @@ class AnnotationManager:
                         annot.set_opacity(s.opacity)
                         annot.update()
 
-                    elif s.tool == ToolType.TEXT and s.text:
-                        pt = s.points[0] if s.points else QPointF(0, 0)
-                        approx_width = max(120.0, len(s.text) * s.font_size * 0.7)
-                        approx_height = s.font_size * 1.6
-                        rect = pymupdf.Rect(pt.x(), pt.y(), pt.x() + approx_width, pt.y() + approx_height)
-                        annot = page.add_freetext_annot(rect, s.text, fontsize=s.font_size, text_color=(r, g, b))
-                        annot.set_opacity(s.opacity)
-                        annot.update()
-
             # Save to temporary file first to support overwriting input_path safely
             temp_fd, temp_path = tempfile.mkstemp(suffix=".pdf")
             os.close(temp_fd)
@@ -330,7 +287,7 @@ class AnnotationManager:
 class AnnotationToolbar(QFrame):
     """
     Floating pill-shaped toolbar:
-    Tools (Pan, Pen, Highlighter, Text, Box, Eraser) | Size & Opacity | Palette + Custom Color | Undo / Redo
+    Tools (Pan, Pen, Highlighter, Box, Eraser) | Size & Opacity | Palette + Custom Color | Undo / Redo
     """
     toolChanged = Signal(ToolType)
     colorChanged = Signal(QColor)
@@ -393,14 +350,12 @@ class AnnotationToolbar(QFrame):
         self.btn_hand = self._create_tool_btn("Pan", ToolType.HAND, checked=True)
         self.btn_pen = self._create_tool_btn("Pen", ToolType.PEN)
         self.btn_highlighter = self._create_tool_btn("Highlighter", ToolType.HIGHLIGHTER)
-        self.btn_text = self._create_tool_btn("Text", ToolType.TEXT)
         self.btn_rect = self._create_tool_btn("Box", ToolType.RECTANGLE)
         self.btn_eraser = self._create_tool_btn("Eraser", ToolType.ERASER)
 
         layout.addWidget(self.btn_hand)
         layout.addWidget(self.btn_pen)
         layout.addWidget(self.btn_highlighter)
-        layout.addWidget(self.btn_text)
         layout.addWidget(self.btn_rect)
         layout.addWidget(self.btn_eraser)
 

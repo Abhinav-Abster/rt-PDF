@@ -48,6 +48,7 @@ class SmoothPdfViewer(QAbstractScrollArea):
         self._drawing_page = None
         self._start_pt = None
         self.ann_toolbar = None
+        self.current_pdf_path = None
         self._current_page_idx = -1
 
         # smooth scroll
@@ -77,6 +78,7 @@ class SmoothPdfViewer(QAbstractScrollArea):
         err = self.doc.load(path)
         if err != QPdfDocument.Error.None_:
             return False
+        self.current_pdf_path = path
         self._cache.clear()
         self.fit_width()
         self.verticalScrollBar().setValue(0)
@@ -148,8 +150,6 @@ class SmoothPdfViewer(QAbstractScrollArea):
             self.viewport().setCursor(Qt.CursorShape.ArrowCursor)
         elif tool == ToolType.ERASER:
             self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
-        elif tool == ToolType.TEXT:
-            self.viewport().setCursor(Qt.CursorShape.IBeamCursor)
         else:
             self.viewport().setCursor(Qt.CursorShape.CrossCursor)
 
@@ -349,22 +349,6 @@ class SmoothPdfViewer(QAbstractScrollArea):
                         rect=QRectF(pt, pt),
                     )
                     self.viewport().update()
-                elif self.current_tool == ToolType.TEXT:
-                    from PySide6.QtWidgets import QInputDialog
-                    text, ok = QInputDialog.getText(self, "Add Text", "Enter text:")
-                    if ok and text.strip():
-                        stroke = AnnotationStroke(
-                            tool=self.current_tool,
-                            page_index=page,
-                            points=[pt],
-                            text=text.strip(),
-                            color=self.current_color,
-                            width=self.current_width,
-                            opacity=self.current_opacity,
-                            font_size=max(10.0, self.current_width * 3.5),
-                        )
-                        self.ann_manager.add_stroke(stroke)
-                        self.viewport().update()
             event.accept()
         else:
             super().mousePressEvent(event)
