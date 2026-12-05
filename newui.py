@@ -1,6 +1,4 @@
-"""
-drawboard_ui.py - Drawboard PDF-inspired Right Tool Rail, Floating Popover & Bottom HUD
-"""
+
 from PySide6.QtCore import Qt, QPointF, QRectF, QSize, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (

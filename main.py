@@ -13,7 +13,7 @@ from homepage import HomePage
 from smooth_pdf import SmoothPdfViewer
 from annotation import ToolType
 from sidebar import ThumbnailSidebar
-from drawboard_ui import DrawboardToolRail, ToolPopover
+from newui import DrawboardToolRail, ToolPopover
 
 
 BG = "#0f0f12"

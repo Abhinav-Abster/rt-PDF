@@ -12,7 +12,7 @@ from text_editor import (
     TextEditManager, TextEditOp, InlineTextEditor,
     sample_background_color, build_qt_font
 )
-from drawboard_ui import FloatingBottomHud
+from newui import FloatingBottomHud
 
 
 class SmoothPdfViewer(QAbstractScrollArea):
