@@ -19,6 +19,9 @@ from pdf_ops import (
 from split_dialog import SplitDialog
 
 
+
+
+
 BG = "#0f0f12"
 SURFACE = "#16161b"
 CARD = "#1d1d23"
@@ -297,6 +300,10 @@ class HomePage(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setAutoFillBackground(True)
         self.setStyleSheet(f"HomePage {{ background-color: {BG}; }}")
+        self.setStyleSheet(f"""
+    HomePage {{ background-color: {BG}; }}
+    QWidget {{ font-family: "GeistMono Nerd Font", "Inter", sans-serif; }}
+""")
 
         self.settings = QSettings("rt-PDF", "rt-PDF")
         self.recent_files = self.settings.value("recentFiles", [], type=list)
