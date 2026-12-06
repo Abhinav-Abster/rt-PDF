@@ -177,7 +177,7 @@ class RecentFileRow(QFrame):
         lay.addWidget(badge)
 
         info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col.setSpacing(8)
         name_lbl = QLabel(os.path.basename(path), self)
         name_lbl.setStyleSheet(f"color: {TEXT_PRIMARY}; font-size: 13.5px; font-weight: 700; background: transparent;")
 
