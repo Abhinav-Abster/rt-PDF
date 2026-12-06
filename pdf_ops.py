@@ -1,4 +1,5 @@
 import os
+import tempfile
 import pymupdf
 from PIL import Image
 from pypdf import PdfWriter, PdfReader
@@ -229,6 +230,99 @@ def compress_pdf(input_path: str, output_path: str, level: str = "medium"):
     doc.close()
     new_size = os.path.getsize(output_path)
     return output_path, orig_size, new_size
+
+
+def compress_pdf_to_target(
+    input_path: str,
+    output_path: str,
+    target_size_mb: float,
+    max_attempts: int = 8,
+):
+    """
+    Compresses a PDF to try to reach at most target_size_mb megabytes.
+    Uses an iterative ladder of increasingly aggressive presets.
+    Returns (output_path, orig_size, new_size, achieved: bool).
+    """
+    target_bytes = target_size_mb * 1024 * 1024
+    orig_size = os.path.getsize(input_path)
+
+    # Already small enough: just run a light lossless pass.
+    if orig_size <= target_bytes:
+        doc = pymupdf.open(input_path)
+        doc.save(output_path, garbage=4, deflate=True, clean=True)
+        doc.close()
+        new_size = os.path.getsize(output_path)
+        return output_path, orig_size, new_size, True
+
+    # Ladder of (dpi_threshold, dpi_target, quality) — mild to aggressive.
+    recipes = [
+        (150, 120, 75),   # medium-like
+        (110, 85, 55),    # strong-like
+        (100, 72, 65),
+        (90, 60, 55),
+        (80, 48, 45),
+        (70, 36, 35),
+        (60, 30, 25),
+        (50, 24, 20),
+    ][:max_attempts]
+
+    tmp_fd, tmp_path = tempfile.mkstemp(suffix=".pdf", dir=os.path.dirname(output_path) or ".")
+    os.close(tmp_fd)
+
+    achieved = False
+    new_size = orig_size
+
+    try:
+        for dpi_thresh, dpi_targ, quality in recipes:
+            doc = pymupdf.open(input_path)
+            try:
+                if hasattr(doc, "rewrite_images"):
+                    try:
+                        doc.rewrite_images(
+                            dpi_threshold=dpi_thresh,
+                            dpi_target=dpi_targ,
+                            quality=quality,
+                        )
+                    except Exception:
+                        pass
+                doc.save(tmp_path, garbage=4, deflate=True, clean=True)
+            finally:
+                doc.close()
+
+            cur_size = os.path.getsize(tmp_path)
+            new_size = cur_size
+
+            if cur_size <= target_bytes:
+                os.replace(tmp_path, output_path)
+                achieved = True
+                break
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+
+    if not achieved:
+        # Apply strongest recipe to the real output path.
+        dpi_thresh, dpi_targ, quality = recipes[-1]
+        doc = pymupdf.open(input_path)
+        try:
+            if hasattr(doc, "rewrite_images"):
+                try:
+                    doc.rewrite_images(
+                        dpi_threshold=dpi_thresh,
+                        dpi_target=dpi_targ,
+                        quality=quality,
+                    )
+                except Exception:
+                    pass
+            doc.save(output_path, garbage=4, deflate=True, clean=True)
+        finally:
+            doc.close()
+        new_size = os.path.getsize(output_path)
+
+    return output_path, orig_size, new_size, achieved
 
 
 def rotate_pdf(input_path: str, output_path: str, angle: int = 90, range_str: str = ""):

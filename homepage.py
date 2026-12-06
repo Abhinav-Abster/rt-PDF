@@ -13,8 +13,8 @@ from pypdf import PdfReader
 from pdf_ops import (
     merge_pdf, split_pdf, split_pdf_at_page,
     split_pdf_by_cut_points, split_pdf_by_ranges, convert_imagestopdf,
-    compress_pdf, rotate_pdf, extract_or_delete_pages, pdf_to_images,
-    protect_pdf, unlock_pdf,
+    compress_pdf, compress_pdf_to_target, rotate_pdf, extract_or_delete_pages,
+    pdf_to_images, protect_pdf, unlock_pdf,
 )
 from split_dialog import SplitDialog
 
@@ -633,14 +633,41 @@ class HomePage(QWidget):
         file, _ = QFileDialog.getOpenFileName(self, "Select PDF to Compress", "", "PDF Files (*.pdf)")
         if not file:
             return
+
+        orig_size = os.path.getsize(file)
+
         dlg = _ToolParamDialog("Compress PDF", self)
-        dlg.body.addWidget(QLabel(f"File: {os.path.basename(file)} ({_fmt_size(os.path.getsize(file))})"))
+        dlg.body.addWidget(QLabel(f"File: {os.path.basename(file)} ({_fmt_size(orig_size)})"))
+
+        # Mode selection: preset vs target size.
+        mode_group = QButtonGroup(dlg)
+        r_preset = QRadioButton("Use compression preset", dlg)
+        r_target = QRadioButton("Target file size (MB)", dlg)
+        r_preset.setChecked(True)
+        mode_group.addButton(r_preset)
+        mode_group.addButton(r_target)
+        dlg.body.addWidget(r_preset)
+
         dlg.body.addWidget(QLabel("Compression preset:"))
         combo = QComboBox(dlg)
         combo.addItem("Balanced (120 DPI images + stream optimization)", "medium")
         combo.addItem("Strong (85 DPI images, smallest size)", "strong")
         combo.addItem("Lossless (stream & object cleanup only)", "lossless")
         dlg.body.addWidget(combo)
+
+        dlg.body.addWidget(r_target)
+        dlg.body.addWidget(QLabel(f"Current size: {_fmt_size(orig_size)}  —  enter a target size in MB:"))
+        target_edit = QLineEdit(dlg)
+        target_edit.setPlaceholderText("e.g. 1.5")
+        target_edit.setEnabled(False)
+        dlg.body.addWidget(target_edit)
+
+        def _toggle_target():
+            target_edit.setEnabled(r_target.isChecked())
+
+        r_preset.toggled.connect(_toggle_target)
+        r_target.toggled.connect(_toggle_target)
+
         dlg.add_buttons("Compress")
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
@@ -651,15 +678,33 @@ class HomePage(QWidget):
             return
         if not out_path.lower().endswith(".pdf"):
             out_path += ".pdf"
+
         try:
-            _, orig_b, new_b = compress_pdf(file, out_path, level=combo.currentData())
+            if r_target.isChecked():
+                text = target_edit.text().strip()
+                if not text:
+                    QMessageBox.warning(self, "Compress PDF", "Please enter a target size in MB.")
+                    return
+                try:
+                    target_mb = float(text)
+                except ValueError:
+                    QMessageBox.warning(self, "Compress PDF", "Invalid target size. Enter a number like 1.5.")
+                    return
+                if target_mb <= 0:
+                    QMessageBox.warning(self, "Compress PDF", "Target size must be greater than 0 MB.")
+                    return
+                _, orig_b, new_b, achieved = compress_pdf_to_target(file, out_path, target_mb)
+                status = "Target met." if achieved else "Target not met — closest achievable size saved."
+            else:
+                _, orig_b, new_b, _ = compress_pdf(file, out_path, level=combo.currentData())
+                status = ""
+
             self.add_recent_file(out_path)
             pct = max(0.0, (1.0 - new_b / max(orig_b, 1)) * 100.0)
-            self._ask_open_result(
-                "Compression Complete",
-                f"{_fmt_size(orig_b)}  →  {_fmt_size(new_b)}  ({pct:.1f}% smaller)",
-                out_path,
-            )
+            msg = (
+                f"{_fmt_size(orig_b)}  →  {_fmt_size(new_b)}  ({pct:.1f}% smaller)\n\n{status}"
+            ).strip()
+            self._ask_open_result("Compression Complete", msg, out_path)
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to compress PDF:\n{e}")
 
